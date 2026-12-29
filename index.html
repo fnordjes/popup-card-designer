@@ -150,11 +150,15 @@ const Y0=e=>{const p=par(e);return p?Y0(p)+p.h:0};
 const isCut=e=>e.t==='step'&&!e.glue&&(!par(e)||isCut(par(e)));
 const kids=e=>S.els.filter(k=>k.t==='step'&&(k.on||'')===(e?e.id:'')&&isCut(k));
 const cuts=()=>S.els.filter(isCut);
+/* verschiebt ein Element samt allem, was darauf steht */
+const shift=(e,d)=>{e.x+=d;S.els.filter(k=>k.on===e.id).forEach(k=>shift(k,d))};
+/* eigene Form brauchbar? Beim V-Falz wird unten etwas abgeschnitten, davon muss Fläche übrig bleiben */
+const solid=p=>!!clip(p,0,1,MOT.eigen.k),has=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
 function valid(o){const num=(v,a,b,d)=>Number.isFinite(+v)?clamp(+v,a,b):d,hex=(v,d)=>/^#[0-9a-f]{6}$/i.test(v)?v:d,c=o.card||{},ids={};
   const card={W:num(c.W,60,190,148),H:num(c.H,60,130,105),paper:hex(c.paper,'#ffffff'),cover:hex(c.cover,'#c8442f'),greet:String(c.greet||'').slice(0,60),gc:hex(c.gc,'#1d2b33'),angle:+c.angle>120?178:90};
-  const els=(o.els||[]).filter(e=>base[e.t]).slice(0,60).map(e=>{const n=mk(e.t,num(e.x,0,190,20)),x={w:[5,190],h:[5,130],d:[5,130],a:[25,80],mw:[5,190],mh:[5,190],mx:[-95,95],my:[0,130]};ids[e.id]=n.id;
-    for(const k in x)if(k in n)n[k]=num(e[k],...x[k],n[k]);n.m=MOT[e.m]?e.m:'';if(n.t==='v'&&!n.m)n.m='herz';n.txt=String(e.txt||'').slice(0,40);for(const k of['c','mc','m2'])if(k in n)n[k]=hex(e[k],n[k]);
-    if('glue'in n)n.glue=!!e.glue;if('on'in n)n.on=ids[e.on]&&e.on!==e.id?ids[e.on]:'';if('dir'in n)n.dir=+e.dir<0?-1:1;if(Array.isArray(e.pts)&&e.pts.length>2)n.pts=e.pts.slice(0,400).map(p=>[num(p[0],-50,50,0),num(p[1],0,100,0)]);return n});
+  const els=(o.els||[]).filter(e=>has(base,e.t)).slice(0,60).map(e=>{const n=mk(e.t,num(e.x,0,190,20)),x={w:[5,190],h:[5,130],d:[5,130],a:[25,80],mw:[5,190],mh:[5,190],mx:[-95,95],my:[0,130]};ids[e.id]=n.id;
+    for(const k in x)if(k in n)n[k]=num(e[k],...x[k],n[k]);n.m=has(MOT,e.m)?e.m:'';if(n.t==='v'&&!n.m)n.m='herz';n.txt=String(e.txt||'').slice(0,40);for(const k of['c','mc','m2'])if(k in n)n[k]=hex(e[k],n[k]);
+    if('glue'in n)n.glue=!!e.glue;if('on'in n)n.on=ids[e.on]&&e.on!==e.id?ids[e.on]:'';if('dir'in n)n.dir=+e.dir<0?-1:1;if(Array.isArray(e.pts)&&e.pts.length>2){const p=e.pts.slice(0,400).map(p=>[num(p[0],-50,50,0),num(p[1],0,100,0)]);if(solid(p))n.pts=p}return n});
   for(const e of els)if(e.on&&els.find(p=>p.id===e.on)?.t!=='step')e.on='';
   return{card,els}}
 
@@ -190,6 +194,7 @@ function warnings(){const w=[],{W,H}=S.card,D=dirs(.0001),nm=e=>`${S.els.indexOf
   for(const i in out)w.push(`${nm(get(i))}: ragt zugeklappt ${Math.ceil(out[i])} mm aus der Karte.`);
   const st=S.els.filter(e=>e.t==='step');
   st.forEach((a,i)=>{const p=par(a);if(p){if(a.x<p.x+2||a.x+a.w>p.x+p.w-2||a.d>p.d-2)w.push(`${nm(a)}: muss auf jeder Seite mindestens 2 mm kleiner sein als die Stufe darunter.`)}
+    const free=(p?p.d:H)-a.d;if(!isCut(a)&&free<5&&(!p||free>=2))w.push(`${nm(a)}: Vorn bleiben nur ${Math.max(0,free)} mm für die untere Klebelasche, mindestens 5 mm halten besser.`);
     if(a.txt==null)return;for(const b of st.slice(i+1))if((a.on||'')===(b.on||'')&&a.x<b.x+b.w&&b.x<a.x+a.w){if(isCut(a)&&isCut(b))w.push(`${nm(a)} und ${nm(b)} überschneiden sich im Bogen. Eine davon aufkleben oder verschieben.`);else if((a.h-b.h)*(a.d-b.d)<=0)w.push(`${nm(a)} und ${nm(b)} stoßen aneinander. Die äußere muss höher und tiefer sein.`)}});
   for(const e of S.els)if(e.t!=='step'){const r=e.t==='v'?[Math.min(e.x,e.x+e.dir*e.mw/2*Math.cos(e.a*R)),Math.max(e.x,e.x+e.dir*e.mw/2*Math.cos(e.a*R))]:[e.x,e.x+e.w];for(const b of cuts())if(!par(b)&&r[0]<b.x+b.w&&b.x<r[1])w.push(`${nm(e)}: Klebefläche liegt über dem Ausschnitt von ${nm(b)}.`)}
   return w}
@@ -246,12 +251,14 @@ function parts(){const{W,H,paper,greet,gc}=S.card,P=[],B={n:'1 · Grundkarte',ba
   for(const e of cuts()){const y=Y0(e),r=e.x+e.w;b.push({k:'fill',c:e.c,p:box(e.x,y-e.d,e.w,e.h+e.d),el:e.id});
     if(e.txt&&!motif(e))b.push({k:'txt',s:e.txt,x:e.x+e.w/2,y:y-e.d+e.h/2,z:fit(e.txt,e.w*.86,e.h*.5),c:inkOn(e.c)})}
   for(const e of cuts()){const y=Y0(e),r=e.x+e.w;b.push(seg('cut',[e.x,y+e.h],[e.x,y-e.d]),seg('cut',[r,y+e.h],[r,y-e.d]),seg('mt',[e.x,y+e.h-e.d],[r,y+e.h-e.d]),seg('val',[e.x,y-e.d],[r,y-e.d]));for(const[q,s]of minus(e.x,r,rg(e)))b.push(seg('val',[q,y+e.h],[s,y+e.h]))}
-  let no=2;const tag=(x,y,s)=>b.push({k:'num',s:String(s),x,y,z:3.6,c:'#55707a'});
+  const own={};let no=2;const tag=(x,y,s)=>b.push({k:'num',s:String(s),x,y,z:3.6,c:'#55707a'});
   for(const e of S.els){const M=motif(e);
-    if(e.t==='step'&&!isCut(e)){const w=e.w,t1=clamp(S.card.H-Y0(e)-e.h,3,8),t2=8,y1=e.d,y2=y1+e.h,I=[{k:'fill',c:e.c,p:box(0,-y2,w,y2)}];
-      I.push({k:'cut',p:[[0,0],[2,t1],[w-2,t1],[w,0],[w,-y2],[w-2,-y2-t2],[2,-y2-t2],[0,-y2],[0,0]]},seg('val',[0,0],[w,0]),seg('mt',[0,-y1],[w,-y1]),seg('val',[0,-y2],[w,-y2]),{k:'txt',s:'Kleben',x:w/2,y:-y2-4,z:2.8,c:'#7a8d93'});
+    if(e.t==='step'&&!isCut(e)){const w=e.w,t1=clamp(S.card.H-Y0(e)-e.h,3,8),p=par(e),t2=clamp((p?p.d:H)-e.d,3,8),y1=e.d,y2=y1+e.h,I=own[e.id]=[{k:'fill',c:e.c,p:box(0,-y2,w,y2)}];
+      I.push({k:'cut',p:[[0,0],[2,t1],[w-2,t1],[w,0],[w,-y2],[w-2,-y2-t2],[2,-y2-t2],[0,-y2],[0,0]]},seg('val',[0,0],[w,0]),seg('mt',[0,-y1],[w,-y1]),seg('val',[0,-y2],[w,-y2]),{k:'txt',s:'Kleben',x:w/2,y:-y2-t2/2,z:Math.min(2.8,t2*.8),c:'#7a8d93'});
       if(e.txt&&!M)I.push({k:'txt',s:e.txt,x:w/2,y:-y1-e.h/2,z:fit(e.txt,w*.86,e.h*.5),c:inkOn(e.c)});
-      const p=par(e),y=Y0(e);b.push({...seg('glue',[e.x,y+e.h],[e.x+w,y+e.h]),el:e.id},seg('glue',[e.x,y-e.d],[e.x+w,y-e.d]));tag(e.x+w/2,y+e.h+3,no);tag(e.x+w/2,y-e.d-3,no);P.push({n:`${no++} · Stufe`,i:I,how:p?'Obere Lasche an die Rückwand, untere auf die Stufe darunter kleben.':'Laschen an den grauen Linien auf Rückwand und Boden kleben.'})}
+      const y=Y0(e),O=p&&own[p.id];b.push({...seg('glue',[e.x,y+e.h],[e.x+w,y+e.h]),el:e.id});tag(e.x+w/2,y+e.h+3,no);
+      if(O)O.push(seg('glue',[e.x-p.x,-e.d],[e.x-p.x+w,-e.d]),{k:'num',s:String(no),x:e.x-p.x+w/2,y:-e.d-3,z:3.6,c:'#55707a'});else{b.push(seg('glue',[e.x,y-e.d],[e.x+w,y-e.d]));tag(e.x+w/2,y-e.d-3,no)}
+      P.push({n:`${no++} · Stufe`,i:I,how:p?'Obere Lasche an die Rückwand, untere auf die Stufe darunter kleben.':'Laschen an den grauen Linien auf Rückwand und Boden kleben.'})}
     if(e.t==='plat'){const w=e.w,{h,d}=e,L=h*2+d*2,I=[{k:'fill',c:e.c,p:box(0,-L,w,L)}];
       I.push({k:'cut',p:[[0,0],[2,7],[w-2,7],[w,0],[w,-L],[w-2,-L-7],[2,-L-7],[0,-L],[0,0]]},...[0,h+d,L].map(y=>seg('val',[0,-y],[w,-y])),...[h,h+2*d].map(y=>seg('mt',[0,-y],[w,-y])));
       b.push({...seg('glue',[e.x,d],[e.x+w,d]),el:e.id},seg('glue',[e.x,-d],[e.x+w,-d]));tag(e.x+w/2,d+3,no);tag(e.x+w/2,-d-3,no);P.push({n:`${no++} · Plattform`,i:I,how:'Laschen nach außen falten und an die grauen Linien auf Boden und Rückwand kleben.'});
@@ -265,7 +272,7 @@ function parts(){const{W,H,paper,greet,gc}=S.card,P=[],B={n:'1 · Grundkarte',ba
       P.push({n:`${no++} · V-Falz ${M.n}`,i:I,how:`Mitte falten, Spitze genau auf den Mittelfalz setzen, Laschen ${e.dir>0?'nach hinten':'nach vorn'} umlegen und entlang der grauen V-Linien kleben.`})}}
   P.unshift(B);for(const p of P){const a=p.i.flatMap(i=>i.p||[]),x=a.map(q=>q[0]),y=a.map(q=>q[1]);p.b=[Math.min(...x),Math.min(...y)-6,Math.max(...x),Math.max(...y)]}
   return P}
-function layout(P){const go=(w,h)=>{const mw=w-20,mh=h-32,pg=[];let x=0,y=0,rh=0,c;for(const p of P){const a=Math.max(p.b[2]-p.b[0],tw(p.n,3.2)),z=p.b[3]-p.b[1];if(a>mw+.1||z>mh+.1)return null;if(c&&x+a>mw+.1){x=0;y+=rh+6;rh=0}if(!c||y+z>mh+.1){c={w,h,q:[]};pg.push(c);x=y=rh=0}c.q.push({p,x:10+x-p.b[0],y:10+y+p.b[3]});x+=a+7;rh=Math.max(rh,z)}return pg};return go(210,297)||go(297,420)||go(420,594)||go(900,900)}
+function layout(P){const go=(w,h)=>{const mw=w-20,mh=h-30,pg=[];let x=0,y=0,rh=0,c;for(const p of P){const a=Math.max(p.b[2]-p.b[0],tw(p.n,3.2)),z=p.b[3]-p.b[1];if(a>mw+.1||z>mh+.1)return null;if(c&&x+a>mw+.1){x=0;y+=rh+6;rh=0}if(!c||y+z>mh+.1){c={w,h,q:[]};pg.push(c);x=y=rh=0}c.q.push({p,x:10+x-p.b[0],y:10+y+p.b[3]});x+=a+7;rh=Math.max(rh,z)}return pg};return go(210,297)||go(297,420)||go(420,594)||go(900,900)}
 const ST={cut:['#111111',''],val:['#1769c2','3 1.6'],mt:['#d1301b','5 1.3 1 1.3'],glue:['#8b9ba0','1 1']},GN={fill:'Farbe',cut:'Schneiden',val:'Talfalz',mt:'Bergfalz',glue:'Kleben',txt:'Text',num:'Hinweise'};
 const LEG=[['cut','schneiden'],['val','Talfalz'],['mt','Bergfalz'],['glue','Klebelinie']],f2=v=>+v.toFixed(2);
 /* Alles einer Seite als Liste in Seitenkoordinaten (mm, y nach unten) */
@@ -276,17 +283,26 @@ function svgPage(g,i,n,edit){const o=flatPage(g,i,n),a=it=>it.p?it.k==='fill'?`<
   let h='';for(const k of['fill','txt','glue','val','mt','cut','num']){const l=o.filter(q=>(q.leg?'num':q.k)===k);if(l.length)h+=`<g id="${GN[k]}">${l.map(a).join('')}</g>`}
   if(edit&&g.q[0].p.base){const{x,y}=g.q[0];h+=S.els.map(e=>{const w=e.t==='v'?14:e.w,l=e.t==='v'?e.x-7:e.x,y0=e.t==='step'?Y0(e):0,u=e.t==='v'?14:y0+e.h*(e.t==='step')+e.d*(e.t==='plat'),d=e.t==='v'?14:e.d-y0;return`<rect data-el="${e.id}" x="${x+l}" y="${y-u}" width="${w}" height="${u+d}" fill="#ff5b3e" fill-opacity="${e.id===sel?.18:0}" stroke="${e.id===sel?'#ff5b3e':'none'}" stroke-width=".8"/>`}).join('')}
   return`<svg xmlns="http://www.w3.org/2000/svg" width="${g.w}mm" height="${g.h}mm" viewBox="0 0 ${g.w} ${g.h}" font-family="Helvetica,Arial,sans-serif" font-weight="bold">${h}</svg>`}
-function pdf(pg){const K=72/25.4,rgb=h=>[1,3,5].map(i=>(parseInt(h.slice(i,i+2),16)/255).toFixed(3)).join(' '),win={'–':150,'—':151,'„':132,'“':147,'”':148,'‚':130,'‘':145,'’':146,'…':133,'€':128,'•':149};
-  const str=s=>'('+[...s].map(c=>{const n=win[c]||c.charCodeAt(0);return n>255||c.length>1?'?':n<32||n>126||'()\\'.includes(c)?'\\'+n.toString(8).padStart(3,'0'):c}).join('')+')',ob=[];
+/* Text mit Zeichen, die der PDF-Schrift fehlen (z. B. ❤ oder ř), als Bild mit Deckkraft */
+function txtImg(o){const z=o.z,pad=z*.15,dn=z*.4,mw=tw(o.s,z)+2*pad,mh=z*1.6,q=Math.min(400/25.4,3000/mw),w=Math.max(1,Math.ceil(mw*q)),h=Math.max(1,Math.ceil(mh*q)),mk=()=>Object.assign(document.createElement('canvas'),{width:w,height:h}),A=mk(),B=mk(),g=A.getContext('2d'),k=B.getContext('2d'),hex=n=>n.toString(16).padStart(2,'0');
+  g.font=`bold ${z*q}px Helvetica,Arial,sans-serif`;g.fillStyle=o.c;g.fillText(o.s,pad*q,(mh-dn)*q);k.fillStyle=o.c;k.fillRect(0,0,w,h);k.drawImage(A,0,0);
+  const d=g.getImageData(0,0,w,h).data;let a='';for(let i=3;i<d.length;i+=4)a+=hex(d[i]);
+  return{w,h,mw,mh,pad,dn,a:a+'>',rgb:[...atob(B.toDataURL('image/jpeg',.95).split(',')[1])].map(c=>hex(c.charCodeAt(0))).join('')+'>'}}
+function pdf(pg){const K=72/25.4,rgb=h=>[1,3,5].map(i=>(parseInt(h.slice(i,i+2),16)/255).toFixed(3)).join(' '),win={'–':150,'—':151,'„':132,'“':147,'”':148,'‚':130,'‘':145,'’':146,'…':133,'€':128,'•':149,'ƒ':131,'†':134,'‡':135,'ˆ':136,'‰':137,'Š':138,'‹':139,'Œ':140,'Ž':142,'˜':152,'™':153,'š':154,'›':155,'œ':156,'ž':158,'Ÿ':159};
+  const code=c=>win[c]||(/^[ -~\u00a0-\u00ff]$/.test(c)?c.charCodeAt(0):0),ximg=[];
+  const str=s=>'('+[...s].map(c=>{const n=code(c);return n>126||'()\\'.includes(c)?'\\'+n.toString(8).padStart(3,'0'):c}).join('')+')',ob=[];
   const kids=pg.map((g,i)=>4+i*2+' 0 R');ob[1]='<</Type/Catalog/Pages 2 0 R/ViewerPreferences<</PrintScaling/None>>>>';ob[2]=`<</Type/Pages/Count ${pg.length}/Kids[${kids.join(' ')}]>>`;ob[3]='<</Type/Font/Subtype/Type1/BaseFont/Helvetica-Bold/Encoding/WinAnsiEncoding>>';
-  pg.forEach((g,i)=>{const P=q=>f2(q[0]*K)+' '+f2((g.h-q[1])*K),L=flatPage(g,i,pg.length),ord=['fill','txt','glue','val','mt','cut','num'];L.sort((a,b)=>ord.indexOf(a.k)-ord.indexOf(b.k));
-    const s=L.map(o=>{if(!o.p)return`BT ${rgb(o.c)} rg /F ${f2(o.z*K)} Tf ${P([o.x-(o.mid?tw(o.s,o.z)/2:0),o.y])} Td ${str(o.s)} Tj ET`;const d=P(o.p[0])+' m '+o.p.slice(1).map(q=>P(q)+' l').join(' ');if(o.k==='fill')return`${rgb(o.c)} rg ${d} h f`;const t=ST[o.k]||['#33474d',''];return`${rgb(t[0])} RG .8 w [${t[1].split(' ').filter(Boolean).map(v=>f2(v*K)).join(' ')}] 0 d ${d} S`}).join('\n');
-    ob[4+i*2]=`<</Type/Page/Parent 2 0 R/MediaBox[0 0 ${f2(g.w*K)} ${f2(g.h*K)}]/Resources<</Font<</F 3 0 R>>>>/Contents ${5+i*2} 0 R>>`;ob[5+i*2]=`<</Length ${s.length}>>stream\n${s}\nendstream`});
-  let o='%PDF-1.4\n';const at=[];for(let i=1;i<ob.length;i++){at[i]=o.length;o+=`${i} 0 obj${ob[i]}\nendobj\n`}const x=o.length;return o+`xref\n0 ${ob.length}\n0000000000 65535 f \n${at.slice(1).map(a=>String(a).padStart(10,'0')+' 00000 n \n').join('')}trailer<</Size ${ob.length}/Root 1 0 R>>\nstartxref\n${x}\n%%EOF`}
+  pg.forEach((g,i)=>{const P=q=>f2(q[0]*K)+' '+f2((g.h-q[1])*K),L=flatPage(g,i,pg.length),xo=[],ord=['fill','txt','glue','val','mt','cut','num'];L.sort((a,b)=>ord.indexOf(a.k)-ord.indexOf(b.k));
+    const s=L.map(o=>{if(!o.p&&![...o.s].every(code)){const m=txtImg(o),n=4+pg.length*2+ximg.length;ximg.push(`<</Type/XObject/Subtype/Image/Width ${m.w}/Height ${m.h}/ColorSpace/DeviceRGB/BitsPerComponent 8/SMask ${n+1} 0 R/Filter[/ASCIIHexDecode/DCTDecode]/Length ${m.rgb.length}>>stream\n${m.rgb}\nendstream`,`<</Type/XObject/Subtype/Image/Width ${m.w}/Height ${m.h}/ColorSpace/DeviceGray/BitsPerComponent 8/Filter/ASCIIHexDecode/Length ${m.a.length}>>stream\n${m.a}\nendstream`);xo.push(`/I${n} ${n} 0 R`);
+        return`q ${f2(m.mw*K)} 0 0 ${f2(m.mh*K)} ${P([o.x-(o.mid?m.mw/2:m.pad),o.y+m.dn])} cm /I${n} Do Q`}
+      if(!o.p)return`BT ${rgb(o.c)} rg /F ${f2(o.z*K)} Tf ${P([o.x-(o.mid?tw(o.s,o.z)/2:0),o.y])} Td ${str(o.s)} Tj ET`;const d=P(o.p[0])+' m '+o.p.slice(1).map(q=>P(q)+' l').join(' ');if(o.k==='fill')return`${rgb(o.c)} rg ${d} h f`;const t=ST[o.k]||['#33474d',''];return`${rgb(t[0])} RG .8 w [${t[1].split(' ').filter(Boolean).map(v=>f2(v*K)).join(' ')}] 0 d ${d} S`}).join('\n');
+    ob[4+i*2]=`<</Type/Page/Parent 2 0 R/MediaBox[0 0 ${f2(g.w*K)} ${f2(g.h*K)}]/Resources<</Font<</F 3 0 R>>/XObject<<${xo.join('')}>>>>/Contents ${5+i*2} 0 R>>`;ob[5+i*2]=`<</Length ${s.length}>>stream\n${s}\nendstream`});
+  ob.push(...ximg);let o='%PDF-1.4\n';const at=[];for(let i=1;i<ob.length;i++){at[i]=o.length;o+=`${i} 0 obj${ob[i]}\nendobj\n`}const x=o.length;return o+`xref\n0 ${ob.length}\n0000000000 65535 f \n${at.slice(1).map(a=>String(a).padStart(10,'0')+' 00000 n \n').join('')}trailer<</Size ${ob.length}/Root 1 0 R>>\nstartxref\n${x}\n%%EOF`}
 
 /* ---------- Oberfläche ---------- */
 let dl=null;
-function drawPlan(){const pg=layout(parts());$('pages').innerHTML=pg.map((g,i)=>`<figure>${svgPage(g,i,pg.length,true)}<figcaption>Seite ${i+1}, ${g.w===210?'A4':g.w===297?'A3':'A2 oder größer'}<span class="row">${dl?`<button data-svg="${i}">SVG speichern</button>`:''}<button data-cp="${i}">SVG kopieren</button></span></figcaption></figure>`).join('')}
+const BIG='Der Bogen ist zu groß für jede Seite. Mach die Stufen niedriger oder nimm welche weg.';
+function drawPlan(){const pg=layout(parts());if(!pg){$('pages').innerHTML=`<p>${BIG}</p>`;return}$('pages').innerHTML=pg.map((g,i)=>`<figure>${svgPage(g,i,pg.length,true)}<figcaption>Seite ${i+1}, ${g.w===210?'A4':g.w===297?'A3':'A2 oder größer'}<span class="row">${dl?`<button data-svg="${i}">SVG speichern</button>`:''}<button data-cp="${i}">SVG kopieren</button></span></figcaption></figure>`).join('')}
 let warnT;function refresh(){build3();if(plan)drawPlan();const w=warnings();$('warn').hidden=!w.length;$('warn').innerHTML=w.map(s=>`<p>${esc(s)}</p>`).join('')}
 const NUM={x:['Position',0],w:['Breite',5],h:['Höhe',5],d:['Tiefe',5],a:['V-Winkel zum Falz (°)',25],mw:['Motivbreite',5],mh:['Motivhöhe',5],mx:['Motiv seitlich',0],my:['Motiv anheben',0]};
 const num=(p,k,l,v,a,b)=>`<div class="f"><label for="${p}-${k}">${l}</label><input type="number" id="${p}-${k}n" data-k="${k}" value="${v}" min="${a}" max="${b}" step="1" aria-label="${l}"><input type="range" id="${p}-${k}" data-k="${k}" value="${v}" min="${a}" max="${b}" step="1"></div>`;
@@ -312,11 +328,13 @@ const later=()=>{clearTimeout(ct);ct=setTimeout(commit,400)},btns=()=>{$('undo')
 function step(d){if(ct)commit();if(!hist[pos+d])return;pos+=d;const a=S.card.angle;S=JSON.parse(hist[pos]);if(!get(sel))sel=S.els[0]?.id;if(S.card.angle!==a)setTh(S.card.angle);panel();refresh();btns();save()}
 $('undo').onclick=()=>step(-1);$('redo').onclick=()=>step(1);
 addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&/^[zy]$/i.test(e.key)&&e.target.type!=='text'){e.preventDefault();step(e.key.toLowerCase()==='y'||e.shiftKey?1:-1)}});
-function load(o){S=o;sel=(S.els.find(e=>e.m)||S.els[0])?.id;anim=0;setTh(S.card.angle);camTo('v');panel();refresh();commit()}
+function load(o){const old=[S,sel];S=o;sel=(S.els.find(e=>e.m)||S.els[0])?.id;try{warnings();parts()}catch(e){[S,sel]=old;throw e}
+  anim=0;setTh(S.card.angle);camTo('v');panel();refresh();commit()}
 $('tpl').onchange=e=>{const t=TPL[e.target.value];e.target.value='';if(t)load(t())};
 function setK(o,p,t){const k=t.dataset.k;let v=t.type==='checkbox'?t.checked:t.value;if(t.type==='number'||t.type==='range'){if(v==='')return false;v=clamp(Math.round(+v),+t.min,+t.max);const a=$(p+'-'+k),b=$(p+'-'+k+'n');if(a!==t)a.value=v;if(b!==t)b.value=v}if(k==='dir'||k==='angle')v=+v;o[k]=v;return true}
-$('insp').addEventListener('input',e=>{const t=e.target,q=get(sel);if(!t.dataset.k||!q)return;const had=q.m;if(!setK(q,'i',t))return;
-  if(t.dataset.k==='m'){if(q.m&&q.m!==had)q.mh=Math.min(Math.round(q.mw*MOT[q.m].r),S.card.H-(q.d||0));if(q.m==='eigen'&&!q.pts)q.pts=star()}
+$('insp').addEventListener('input',e=>{const t=e.target,q=get(sel);if(!t.dataset.k||!q)return;const had=q.m,x0=q.x;if(!setK(q,'i',t))return;
+  if(t.dataset.k==='x'){const d=q.x-x0;q.x=x0;shift(q,d)}
+  if(t.dataset.k==='m'){if(q.m&&q.m!==had)q.mh=Math.max(5,Math.min(Math.round(q.mw*MOT[q.m].r),S.card.H-(q.d||0)));if(q.m==='eigen'&&!q.pts)q.pts=star()}
   if(t.tagName==='SELECT'){panel();$(t.id)?.focus()}refresh();later()});
 $('insp').addEventListener('change',e=>{if(e.target.type==='number')e.target.value=get(sel)[e.target.dataset.k]});
 $('cardf').addEventListener('input',e=>{const t=e.target;if(t.dataset.k==='fmt'){[S.card.W,S.card.H]=t.value.split('x').map(Number);panel()}else if(!setK(S.card,'c',t))return;if(t.dataset.k==='angle')setTh(S.card.angle);refresh();later()});
@@ -333,9 +351,12 @@ function padDraw(l){const s=$('pad');if(!s)return;const p=l||(get(sel).pts||star
 {let l=null;const at=e=>{const r=$('pad').getBoundingClientRect();return[clamp((e.clientX-r.left)/r.width*120,0,120),clamp((e.clientY-r.top)/r.height*100,0,100)]};
  $('insp').addEventListener('pointerdown',e=>{if(e.target.closest('#pad')){e.preventDefault();l=[at(e)];try{$('pad').setPointerCapture(e.pointerId)}catch{}}});
  $('insp').addEventListener('pointermove',e=>{if(!l)return;const p=at(e),q=l[l.length-1];if(Math.hypot(p[0]-q[0],p[1]-q[1])>1.6){l.push(p);padDraw(l)}});
- const end=()=>{if(!l)return;let p=l.map(([x,y])=>[x-60,100-y]);l=null;if($('sym').checked){p=clip(p.concat(),1,0,0)||[];p=p.filter(q=>q[0]>.4);if(p.length>1){if(p[0][1]>p[p.length-1][1])p.reverse();p=[[0,p[0][1]],...p,[0,p[p.length-1][1]],...p.slice().reverse().map(([x,y])=>[-x,y])]}}
+ const end=()=>{if(!l)return;let p=l.map(([x,y])=>[x-60,100-y]);l=null;if($('sym').checked){p=clip(p,1,0,0)||[];
+   /* am längsten Stück auf der Mittellinie auftrennen, damit der Linienzug dort beginnt und endet */
+   let cut=0,len=0;p.forEach((a,i)=>{const j=(i+1)%p.length,b=p[j],d=Math.abs(a[1]-b[1]);if(a[0]<1e-6&&b[0]<1e-6&&d>len){len=d;cut=j}});
+   p=[...p.slice(cut),...p.slice(0,cut)].filter(q=>q[0]>.4);if(p.length>1){if(p[0][1]>p[p.length-1][1])p.reverse();p=[[0,p[0][1]],...p,[0,p[p.length-1][1]],...p.slice().reverse().map(([x,y])=>[-x,y])]}}
   const y=p.map(q=>q[1]),x=p.map(q=>q[0]),mx=Math.max(...x.map(Math.abs)),a=Math.min(...y),b=Math.max(...y);if(p.length<4||mx<4||b-a<4)return padDraw();
-  if(area(p)<0)p.reverse();const q=get(sel);q.pts=p.map(([u,v])=>[f2(u/mx*50),f2((v-a)/(b-a)*100)]);q.mh=clamp(Math.round(q.mw*(b-a)/(2*mx)),5,S.card.H);panel();refresh();commit()};
+  if(area(p)<0)p.reverse();const q=get(sel),pts=p.map(([u,v])=>[f2(u/mx*50),f2((v-a)/(b-a)*100)]);if(!solid(pts))return padDraw();q.pts=pts;q.mh=clamp(Math.round(q.mw*(b-a)/(2*mx)),5,S.card.H);panel();refresh();commit()};
  $('insp').addEventListener('pointerup',end);$('insp').addEventListener('pointercancel',end)}
 
 /* Ansicht, Klappen */
@@ -346,12 +367,12 @@ function tab(p){plan=p;$('plan').hidden=!p;$('plan').style.paddingTop='66px';$('
 $('t3').onclick=()=>tab(false);$('t2').onclick=()=>tab(true);$('cams').onclick=e=>e.target.dataset.cam&&camTo(e.target.dataset.cam);
 {let g=null;const P=$('pages'),X0=e=>{const s=P.querySelector('svg');return e.clientX*(s.viewBox.baseVal.width/s.getBoundingClientRect().width)};
  P.addEventListener('pointerdown',e=>{const i=e.target.dataset?.el;if(!i)return;e.preventDefault();const q=get(i);g={q,x:X0(e),o:q.x,p:e.pointerId};if(sel!==i)pick(i)});
- addEventListener('pointermove',e=>{if(!g||e.pointerId!==g.p)return;const x=clamp(Math.round(g.o+X0(e)-g.x),0,S.card.W-(g.q.w||0)),d=x-g.q.x;if(!d)return;const mv=k=>{k.x+=d;S.els.filter(c=>c.on===k.id).forEach(mv)};mv(g.q);for(const i of['i-x','i-xn'])if($(i))$(i).value=x;refresh()});
+ addEventListener('pointermove',e=>{if(!g||e.pointerId!==g.p)return;const x=clamp(Math.round(g.o+X0(e)-g.x),0,S.card.W-(g.q.w||0)),d=x-g.q.x;if(!d)return;shift(g.q,d);for(const i of['i-x','i-xn'])if($(i))$(i).value=x;refresh()});
  const up=()=>{if(g){g=null;commit()}};addEventListener('pointerup',up);addEventListener('pointercancel',up);
  P.addEventListener('click',async e=>{const d=e.target.dataset;if(!d.svg&&!d.cp)return;const pg=layout(parts()),i=+(d.svg??d.cp),s=svgPage(pg[i],i,pg.length);if(d.svg)give(`popup-karte-seite-${i+1}.svg`,s);else{try{await navigator.clipboard.writeText(s);e.target.textContent='Kopiert'}catch{e.target.textContent='Kopieren nicht erlaubt'}}})}
 const say=s=>$('msg').textContent=s;
 async function give(n,d){try{await dl.save({filename:n,data:d});say(n+' gespeichert. Beim Drucken 100 % wählen.')}catch(e){say(e?.code==='declined'?'Nicht gespeichert.':'Speichern klappt hier gerade nicht. Unter „Schnittbogen“ kannst du das SVG kopieren.')}}
-$('pdf').onclick=()=>give('popup-karte.pdf',new Blob([pdf(layout(parts()))],{type:'application/pdf'}));$('json').onclick=()=>give('popup-karte.json',JSON.stringify(S));$('col').onchange=()=>plan&&drawPlan();
+$('pdf').onclick=()=>{const pg=layout(parts());if(!pg)return say(BIG);give('popup-karte.pdf',new Blob([pdf(pg)],{type:'application/pdf'}))};$('json').onclick=()=>give('popup-karte.json',JSON.stringify(S));$('col').onchange=()=>plan&&drawPlan();
 $('file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{const o=JSON.parse(await f.text());if(!Array.isArray(o.els))throw 0;load(valid(o));say('Projekt geöffnet.')}catch{say('Das ist keine Projektdatei aus diesem Designer.')}};
 dl={async save({filename,data}){const a=document.createElement('a'),u=URL.createObjectURL(new Blob([data]));a.href=u;a.download=filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),30000)}};
 $('pdf').hidden=$('json').hidden=false;
