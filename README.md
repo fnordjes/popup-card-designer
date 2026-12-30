@@ -12,3 +12,7 @@ Eine statische Seite ohne Build-Schritt: `index.html` im Browser öffnen genügt
 ## GitHub Pages
 
 Settings → Pages → Source „Deploy from a branch“, Branch `main`, Ordner `/ (root)`.
+
+## Lizenz
+
+[MIT](LICENSE). Three.js und die Schriften in `vendor/` behalten ihre eigenen Lizenzen.
